@@ -1,0 +1,6 @@
+{
+  "name": "Lingo Türkiye Antrenman ve Yarışma Simülatörü",
+  "description": "TDK sözlük tabanlı Lingo Türkiye yarışma simülasyonu, örtüşmeyen 3'lü açılış matrisi, antrenman modu ve istatistik analiz platformu.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

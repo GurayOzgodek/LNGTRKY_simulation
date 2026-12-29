@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Lingo Türkiye Simülatörü</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .tile-empty { background: #0f172a; border-color: #334155; color: #f8fafc; }
+    .tile-green { background: #059669; border-color: #34d399; color: #ffffff; }
+    .tile-yellow { background: #d97706; border-color: #fbbf24; color: #0f172a; }
+    .tile-gray { background: #334155; border-color: #64748b; color: #e2e8f0; }
+    .tile-red { background: #dc2626; border-color: #f87171; color: #ffffff; box-shadow: 0 0 16px rgba(220,38,38,0.65); }
+    @keyframes shakeRow {
+      0%, 100% { transform: translateX(0); }
+      20%, 60% { transform: translateX(-8px); }
+      40%, 80% { transform: translateX(8px); }
+    }
+    @keyframes popBanner {
+      0% { opacity: 0; transform: translateY(10px) scale(0.96); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .animate-shake { animation: shakeRow 0.42s ease-in-out; }
+    .animate-banner { animation: popBanner 0.22s ease-out; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col items-center select-none">
+
+  <!-- Oyuncu Giriş Modalı (Maksimum 2 Koltuk & Dolu Kişi Olarak Oyna) -->
+  <div id="loginModal" class="fixed inset-0 bg-slate-950/95 z-50 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl p-6 w-full max-w-md space-y-4 text-center shadow-2xl">
+      <h1 class="text-2xl font-black text-amber-400">LİNGO TÜRKİYE</h1>
+      <p class="text-xs text-slate-400">Masada dolu koltuk varsa doğrudan o kişi olarak oynayabilir veya kendi adınızla koltuğa oturabilirsiniz.</p>
+      <div id="occupiedSeatsRow" class="grid grid-cols-2 gap-2.5 text-left">
+        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+          <div class="text-xs font-bold text-emerald-400">1. Oyuncu Koltuğu</div>
+          <div id="modalSeat1Status" class="text-[11px] text-slate-400">Kontrol ediliyor...</div>
+          <button id="modalPlayAs1Btn" type="button" class="hidden w-full py-2 px-2 rounded-lg bg-emerald-500 text-slate-950 font-black text-xs"></button>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+          <div class="text-xs font-bold text-indigo-400">2. Oyuncu Koltuğu</div>
+          <div id="modalSeat2Status" class="text-[11px] text-slate-400">Kontrol ediliyor...</div>
+          <button id="modalPlayAs2Btn" type="button" class="hidden w-full py-2 px-2 rounded-lg bg-indigo-500 text-white font-black text-xs"></button>
+        </div>
+      </div>
+      <input id="playerNameInput" type="text" placeholder="Kullanıcı Adınız (Örn: Bahadır)"
+        class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold text-center focus:outline-none focus:border-amber-400" />
+      <div class="grid grid-cols-2 gap-3">
+        <button onclick="connectGame(1)" class="bg-emerald-600 hover:bg-emerald-500 py-3 rounded-xl font-bold text-sm">1. Koltuğa Otur</button>
+        <button onclick="connectGame(2)" class="bg-indigo-600 hover:bg-indigo-500 py-3 rounded-xl font-bold text-sm">2. Koltuğa Otur</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Yan Çekmece Menü (Sol Üst Menü Butonu İle Açılır) -->
+  <div id="navDrawer" class="hidden fixed inset-0 z-50 flex">
+    <div onclick="toggleMenu(false)" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm"></div>
+    <div class="relative w-72 max-w-xs bg-slate-900 border-r border-slate-700 h-full p-4 flex flex-col justify-between shadow-2xl z-10 overflow-y-auto">
+      <div class="space-y-4">
+        <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div>
+            <div class="font-black text-amber-400 text-base">LİNGO TÜRKİYE</div>
+            <div class="text-[11px] text-slate-400">Mod &amp; Sayfa Menüsü</div>
+          </div>
+          <button onclick="toggleMenu(false)" class="text-slate-400 hover:text-white p-1 rounded-lg bg-slate-800 text-sm">✕</button>
+        </div>
+        <div class="space-y-1.5 text-xs">
+          <button id="menuBtnComp" onclick="switchMainTab('competition'); toggleMenu(false);" class="w-full text-left p-3 rounded-xl bg-amber-500/15 border border-amber-400/80 text-amber-300 font-bold flex items-center gap-2.5">
+            <span class="text-base">🏆</span>
+            <div>
+              <div>Yarışma Modu</div>
+              <div class="text-[10px] text-slate-400 font-normal">Canlı 2 Kişilik Masa &amp; Final</div>
+            </div>
+          </button>
+          <button id="menuBtnTrain" onclick="switchMainTab('training'); toggleMenu(false);" class="w-full text-left p-3 rounded-xl bg-slate-950/70 border border-slate-800 text-slate-200 hover:border-slate-700 font-bold flex items-center gap-2.5">
+            <span class="text-base">🏋️</span>
+            <div>
+              <div>Antrenman Modu</div>
+              <div class="text-[10px] text-slate-400 font-normal">4-7 Harf Serbest Çalışma</div>
+            </div>
+          </button>
+          <button id="menuBtnMatrix" onclick="switchMainTab('matrix'); toggleMenu(false);" class="w-full text-left p-3 rounded-xl bg-slate-950/70 border border-slate-800 text-slate-200 hover:border-slate-700 font-bold flex items-center gap-2.5">
+            <span class="text-base">🔠</span>
+            <div>
+              <div>3'lü Açılış Matrisi</div>
+              <div class="text-[10px] text-slate-400 font-normal">Örtüşmeyen harf kombinasyonları</div>
+            </div>
+          </button>
+          <button id="menuBtnStats" onclick="switchMainTab('stats'); toggleMenu(false);" class="w-full text-left p-3 rounded-xl bg-slate-950/70 border border-slate-800 text-slate-200 hover:border-slate-700 font-bold flex items-center gap-2.5">
+            <span class="text-base">📊</span>
+            <div>
+              <div>Oyuncu İstatistikleri</div>
+              <div class="text-[10px] text-slate-400 font-normal">Kullanıcı bazlı performans</div>
+            </div>
+          </button>
+        </div>
+        <div class="pt-3 border-t border-slate-800 space-y-2 text-xs">
+          <button onclick="toggleCoach()" id="drawerCoachBtn" class="w-full py-2.5 px-3 rounded-xl bg-slate-950 border border-slate-800 text-slate-300 font-bold flex items-center justify-between">
+            <span>🧠 Canlı Koç Rehberi</span>
+            <span id="drawerCoachStatus" class="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-400 font-black">KAPALI</span>
+          </button>
+          <button onclick="document.getElementById('loginModal').classList.remove('hidden'); toggleMenu(false);" class="w-full py-2.5 px-3 rounded-xl bg-slate-950 border border-slate-800 text-slate-300 font-bold text-left">
+            👤 İsim &amp; Koltuk Değiştir
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Üst Başlık ve Menü Butonu -->
+  <header class="w-full max-w-2xl px-3 pt-3 pb-2 border-b border-slate-800 space-y-2">
+    <div class="flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <button onclick="toggleMenu(true)" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-400 px-3 py-1.5 rounded-xl font-black text-xs flex items-center gap-1.5 cursor-pointer shadow-sm">
+          <span>☰</span>
+          <span>Menü</span>
+        </button>
+        <div>
+          <span class="text-base sm:text-lg font-black text-white tracking-tight">LİNGO</span>
+          <span id="stageBadge" class="text-xs ml-1.5 text-emerald-400 font-bold">Yarışma Modu</span>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <div class="text-right">
+          <div id="bankLabel" class="text-[10px] text-slate-400">MASA KASASI</div>
+          <div id="bankDisplay" class="text-sm font-extrabold text-amber-400">0 TL</div>
+        </div>
+        <div class="bg-red-600 text-white font-black text-lg px-3 py-1 rounded-xl min-w-[56px] text-center" id="timerDisplay">10</div>
+      </div>
+    </div>
+
+    <!-- Canlı Masa (Aynı Masada Yarışan Oyuncular) -->
+    <div class="bg-slate-900 border border-slate-800 rounded-xl px-3 py-1.5 flex items-center justify-between text-xs">
+      <div class="flex items-center gap-2 flex-wrap">
+        <span class="text-emerald-400 font-bold">🟢 Canlı Masa:</span>
+        <span id="liveTablePlayers" class="text-slate-200 font-semibold">Bağlanıyor...</span>
+      </div>
+      <button onclick="toggleCoach()" id="quickCoachToggle" class="text-[11px] px-2 py-0.5 rounded-lg bg-slate-800 border border-slate-700 text-amber-300 font-bold">🧠 Koç: Kapalı</button>
+    </div>
+
+    <!-- Yarışma Duraklat / Durdur / Yeniden Başlat Kontrolleri -->
+    <div id="gameControlsRow" class="grid grid-cols-3 gap-1.5 text-xs">
+      <button id="pauseBtn" onclick="sendAction({action:'pause_toggle'})" class="bg-amber-600 py-1.5 rounded-lg font-bold">⏸️ Duraklat</button>
+      <button onclick="sendAction({action:'stop_game'})" class="bg-red-700 py-1.5 rounded-lg font-bold">⏹️ Durdur</button>
+      <button onclick="sendAction({action:'reset_game', step_idx: 0})" class="bg-slate-700 py-1.5 rounded-lg font-bold">🔄 Yeniden Başlat</button>
+    </div>
+
+    <!-- Antrenman Modu Ayar Çubuğu -->
+    <div id="trainingConfigBar" class="hidden bg-slate-900 border border-slate-800 rounded-xl p-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-1">
+        <span class="text-slate-400">Harf Sayısı:</span>
+        <select id="trainLenSelect" onchange="applyTrainingConfig()" class="bg-slate-950 border border-slate-700 rounded px-2 py-1 font-bold text-amber-400">
+          <option value="4">4 Harf</option>
+          <option value="5" selected>5 Harf</option>
+          <option value="6">6 Harf</option>
+          <option value="7">7 Harf</option>
+        </select>
+      </div>
+      <div class="flex items-center gap-1">
+        <span class="text-slate-400">Başlangıç:</span>
+        <select id="trainLetterSelect" onchange="applyTrainingConfig()" class="bg-slate-950 border border-slate-700 rounded px-2 py-1 font-bold text-emerald-400">
+          <option value="ALL">Rastgele</option>
+        </select>
+      </div>
+      <div class="flex items-center gap-1">
+        <span class="text-slate-400">Süre:</span>
+        <select id="trainTimerSelect" onchange="applyTrainingConfig()" class="bg-slate-950 border border-slate-700 rounded px-2 py-1 font-bold text-white">
+          <option value="0">Süresiz</option>
+          <option value="10">10 sn</option>
+          <option value="15">15 sn</option>
+        </select>
+      </div>
+    </div>
+  </header>
+
+  <!-- Durum Çubuğu, Koç Kutusu ve 3 Saniye Animasyonlu Geçiş Bildirimi -->
+  <div id="playHudSection" class="w-full max-w-2xl px-3 mt-2 space-y-2">
+    <div id="duelHudBox" class="hidden space-y-2">
+      <div class="grid grid-cols-2 gap-2 text-xs">
+        <div id="p1BankCard" class="rounded-xl p-2.5 border bg-slate-900 border-slate-800">
+          <div class="flex justify-between items-center"><span id="p1NameLabel" class="font-bold text-emerald-400">1. Oyuncu</span><span id="p1TurnBadge" class="hidden px-1.5 py-0.5 rounded bg-emerald-500 text-slate-950 font-black text-[10px]">SIRA ONDA</span></div>
+          <div id="p1BankValue" class="text-base font-black text-white mt-0.5">0 TL</div>
+        </div>
+        <div id="p2BankCard" class="rounded-xl p-2.5 border bg-slate-900 border-slate-800">
+          <div class="flex justify-between items-center"><span id="p2NameLabel" class="font-bold text-indigo-400">2. Oyuncu</span><span id="p2TurnBadge" class="hidden px-1.5 py-0.5 rounded bg-indigo-400 text-slate-950 font-black text-[10px]">SIRA ONDA</span></div>
+          <div id="p2BankValue" class="text-base font-black text-white mt-0.5">0 TL</div>
+        </div>
+      </div>
+      <div id="duelTurnBanner" class="rounded-xl px-3 py-2 border text-xs font-extrabold text-center"></div>
+    </div>
+    <div id="statusBar" class="bg-slate-900 border border-slate-800 text-xs px-3 py-2 rounded-xl text-center text-amber-200">Bağlantı bekleniyor...</div>
+
+    <!-- 3 Saniye Sayaçlı Kelime Geçiş Bildirim Kartı -->
+    <div id="transitionBanner" class="hidden rounded-2xl border p-4 shadow-xl animate-banner">
+      <div class="flex items-center justify-between gap-3">
+        <div class="space-y-1">
+          <div id="transTitle" class="font-black text-base"></div>
+          <div id="transSub" class="text-xs opacity-90"></div>
+          <div class="text-xs pt-1">Hedef Kelime: <span id="transSecret" class="font-black text-sm px-2 py-0.5 rounded bg-black/40 tracking-widest"></span></div>
+        </div>
+        <div class="bg-black/35 px-3 py-2 rounded-xl text-center min-w-[92px] border border-white/10">
+          <div class="text-[10px] opacity-75">Sonraki Kelime</div>
+          <div id="transCountdown" class="text-2xl font-black text-amber-300">3</div>
+          <button onclick="sendAction({action:'skip_transition'})" class="text-[11px] underline font-bold mt-0.5">Hemen Geç ⏭️</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="coachBox" class="hidden bg-purple-950/80 border border-purple-500 rounded-xl p-3 text-xs space-y-1">
+      <div class="flex justify-between items-center"><span class="font-bold text-purple-300">🧠 KOÇ ANALİZİ (ÖRTÜŞMEYEN 3'LÜ &amp; BOL SESLİ)</span><button onclick="document.getElementById('coachBox').classList.add('hidden')">✕</button></div>
+      <div id="coachContent" class="space-y-1 text-slate-200"></div>
+    </div>
+  </div>
+
+  <!-- Oyun Tahtası Görünümü -->
+  <main id="playMainView" class="w-full max-w-2xl flex-1 flex flex-col items-center justify-center px-3 py-2">
+    <div id="board" class="flex flex-col gap-1.5 w-full items-center"></div>
+    <button id="puzzleStopBtn" onclick="sendAction({action:'pause_puzzle'})" class="hidden mt-3 w-full bg-amber-500 text-slate-950 font-black py-3 rounded-xl text-base shadow-lg">✋ SÜREYİ DURDUR VE TAHMİN ET!</button>
+    <button id="passBtn" onclick="sendAction({action:'pass_word'})" class="hidden mt-2 w-full bg-orange-600 text-white font-bold py-2 rounded-xl text-sm">⏭️ PAS GEÇ</button>
+    <div id="finalDecisionBox" class="hidden mt-3 bg-amber-950 border-2 border-amber-400 rounded-xl p-4 w-full text-center space-y-3">
+      <div class="font-extrabold text-amber-300 text-base">7 HARFLİ KELİME KARARI (250.000 TL)</div>
+      <div class="grid grid-cols-2 gap-3">
+        <button onclick="sendAction({action:'final_7_decision', accept:true})" class="bg-green-600 py-2.5 rounded-lg font-bold">RİSKE GİR</button>
+        <button onclick="sendAction({action:'final_7_decision', accept:false})" class="bg-red-600 py-2.5 rounded-lg font-bold">ÇEKİL</button>
+      </div>
+    </div>
+  </main>
+
+  <footer id="playKeyboardFooter" class="w-full max-w-2xl px-1.5 pb-3 space-y-1.5">
+    <div id="keyboard" class="space-y-1.5"></div>
+  </footer>
+
+  <!-- Sekme 3: Örtüşmeyen 3'lü Açılış Matrisi Görünümü -->
+  <section id="matrixSection" class="hidden w-full max-w-2xl flex-1 flex flex-col p-3 space-y-3">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 flex-1 flex flex-col">
+      <div>
+        <h2 class="font-black text-amber-400 text-base">Örtüşmeyen 3'lü Açılış Matrisi &amp; Öğrenme</h2>
+        <p class="text-xs text-slate-400">Her harf için seçilen 3 kelime, ilk harf dışında birbiriyle örtüşmeyen harflerden oluşur ve maksimum harf dağılımını sağlar.</p>
+      </div>
+      <div class="grid grid-cols-4 gap-2 text-xs">
+        <button onclick="loadMatrixLen(4)" class="bg-slate-800 hover:bg-amber-500 hover:text-slate-950 py-2 rounded-lg font-bold">4 Harf (9H)</button>
+        <button onclick="loadMatrixLen(5)" class="bg-slate-800 hover:bg-amber-500 hover:text-slate-950 py-2 rounded-lg font-bold">5 Harf (12H)</button>
+        <button onclick="loadMatrixLen(6)" class="bg-slate-800 hover:bg-amber-500 hover:text-slate-950 py-2 rounded-lg font-bold">6 Harf (15H)</button>
+        <button onclick="loadMatrixLen(7)" class="bg-slate-800 hover:bg-amber-500 hover:text-slate-950 py-2 rounded-lg font-bold">7 Harf (18H)</button>
+      </div>
+      <div id="matrixContent" class="overflow-y-auto flex-1 space-y-2 text-xs pr-1"></div>
+    </div>
+  </section>
+
+  <!-- Sekme 4: İstatistikler Görünümü -->
+  <section id="statsSection" class="hidden w-full max-w-2xl flex-1 flex flex-col p-3 space-y-3">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 flex-1">
+      <h2 class="font-black text-teal-400 text-base">Kullanıcı Bazlı Oyuncu İstatistikleri</h2>
+      <div id="statsPlayerButtons" class="flex flex-wrap gap-1.5 text-xs"></div>
+      <div id="statsContent" class="space-y-3 text-xs"></div>
+    </div>
+  </section>
+
+  <script>
+    const SAVED_USERNAME_KEY = "lingo_tr_saved_username_v1";
+    let ws = null, myPlayerId = 1, myPlayerName = "", gameState = null, currentInput = "";
+    const KEY_ROWS = [
+      ["Q","W","E","R","T","Y","U","I","O","P","Ğ","Ü"],
+      ["A","S","D","F","G","H","J","K","L","Ş","İ"],
+      ["Z","X","C","V","B","N","M","Ö","Ç","SIL"]
+    ];
+    const TR_LETTERS = "ABCÇDEFGHIİJKLMNOÖPRSŞTUÜVYZ".split("");
+
+    // Cihaz için kaydedilmiş varsayılan kullanıcı adını yükle
+    const savedDeviceName = localStorage.getItem(SAVED_USERNAME_KEY) || "";
+    document.getElementById("playerNameInput").value = savedDeviceName;
+
+    const letterSel = document.getElementById("trainLetterSelect");
+    TR_LETTERS.forEach(ch => {
+      const opt = document.createElement("option");
+      opt.value = ch; opt.textContent = `${ch} Harfi`;
+      letterSel.appendChild(opt);
+    });
+
+    function refreshOccupiedSeatsModal() {
+      fetch("/api/seats")
+        .then(r => r.json())
+        .then(d => {
+          const s1 = d.seat1;
+          const s2 = d.seat2;
+          const s1El = document.getElementById("modalSeat1Status");
+          const s2El = document.getElementById("modalSeat2Status");
+          const b1 = document.getElementById("modalPlayAs1Btn");
+          const b2 = document.getElementById("modalPlayAs2Btn");
+          if (s1) {
+            s1El.textContent = `Dolu: ${s1}`;
+            b1.classList.remove("hidden");
+            b1.textContent = `👤 "${s1}" Olarak Oyna`;
+            b1.onclick = () => connectGame(1, s1);
+          } else {
+            s1El.textContent = "Şu an boş";
+            b1.classList.add("hidden");
+          }
+          if (s2) {
+            s2El.textContent = `Dolu: ${s2}`;
+            b2.classList.remove("hidden");
+            b2.textContent = `👤 "${s2}" Olarak Oyna`;
+            b2.onclick = () => connectGame(2, s2);
+          } else {
+            s2El.textContent = "Şu an boş";
+            b2.classList.add("hidden");
+          }
+        })
+        .catch(() => {});
+    }
+    refreshOccupiedSeatsModal();
+
+    function buildKeyboard() {
+      const kb = document.getElementById("keyboard"); kb.innerHTML = "";
+      KEY_ROWS.forEach((row, rIdx) => {
+        const rowDiv = document.createElement("div");
+        rowDiv.className = `flex justify-center gap-[3px] sm:gap-1.5 w-full ${rIdx === 1 ? "px-1.5 sm:px-4" : rIdx === 2 ? "pl-1 sm:pl-4 pr-0" : ""}`;
+        row.forEach(key => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          const isBackspace = key === "SIL";
+          btn.className = `${isBackspace ? "flex-[1.45] min-w-[46px] sm:min-w-[68px] bg-rose-950/90 border-rose-500/70 border-b-rose-950 text-rose-100 font-black" : "flex-1 min-w-0 bg-slate-800/95 border-slate-600/90 border-b-slate-950 text-white font-extrabold"} h-[52px] sm:h-14 rounded-lg sm:rounded-xl border border-b-[3px] text-[15px] sm:text-base flex items-center justify-center active:scale-95 select-none touch-manipulation`;
+          btn.textContent = isBackspace ? "⌫ SİL" : key;
+          btn.onpointerdown = (e) => {
+            e.preventDefault();
+            try { if (navigator.vibrate) navigator.vibrate(8); } catch (_) {}
+            handleKey(key);
+          };
+          rowDiv.appendChild(btn);
+        });
+        kb.appendChild(rowDiv);
+      });
+      // Row 4: WhatsApp-style Bottom Send Bar
+      const sendRow = document.createElement("div");
+      sendRow.className = "flex pt-0.5";
+      const sendBtn = document.createElement("button");
+      sendBtn.type = "button";
+      sendBtn.className = "w-full h-[50px] sm:h-13 rounded-xl bg-emerald-600 hover:bg-emerald-500 border border-emerald-400 border-b-[3px] border-b-emerald-900 text-white font-black text-sm sm:text-base shadow-lg active:scale-98 select-none touch-manipulation";
+      sendBtn.textContent = "CEVABI GÖNDER ↵";
+      sendBtn.onpointerdown = (e) => {
+        e.preventDefault();
+        try { if (navigator.vibrate) navigator.vibrate(8); } catch (_) {}
+        handleKey("OK");
+      };
+      sendRow.appendChild(sendBtn);
+      kb.appendChild(sendRow);
+    }
+
+    function connectGame(pid, overrideName) {
+      myPlayerId = pid;
+      myPlayerName = (overrideName || document.getElementById("playerNameInput").value).trim() || `Oyuncu_${pid}`;
+      localStorage.setItem(SAVED_USERNAME_KEY, myPlayerName);
+      document.getElementById("playerNameInput").value = myPlayerName;
+      document.getElementById("loginModal").classList.add("hidden");
+      if (ws) {
+        try { ws.close(); } catch (e) {}
+      }
+      const proto = location.protocol === "https:" ? "wss" : "ws";
+      ws = new WebSocket(`${proto}://${location.host}/ws/${pid}?name=${encodeURIComponent(myPlayerName)}`);
+      ws.onmessage = (e) => {
+        const data = JSON.parse(e.data);
+        if (data.type === "state") {
+          gameState = data;
+          if (!gameState.transition?.active) {
+            currentInput = gameState.current_input || gameState.first_letter || "";
+          }
+          renderGame();
+        }
+      };
+    }
+
+    function sendAction(payload) {
+      if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(payload));
+    }
+
+    let coachOpen = false;
+    function toggleMenu(show) {
+      document.getElementById("navDrawer").classList.toggle("hidden", !show);
+    }
+
+    function toggleCoach() {
+      coachOpen = !coachOpen;
+      document.getElementById("coachBox").classList.toggle("hidden", !coachOpen);
+      const qBtn = document.getElementById("quickCoachToggle");
+      const dStat = document.getElementById("drawerCoachStatus");
+      if (qBtn) qBtn.textContent = coachOpen ? "🧠 Koç: Açık" : "🧠 Koç: Kapalı";
+      if (dStat) {
+        dStat.textContent = coachOpen ? "AÇIK" : "KAPALI";
+        dStat.className = coachOpen ? "text-[10px] px-2 py-0.5 rounded bg-amber-500 text-slate-950 font-black" : "text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-400 font-black";
+      }
+      if (coachOpen) askCoach();
+    }
+
+    function switchMainTab(tab) {
+      const isPlay = tab === "competition" || tab === "training";
+      document.getElementById("playHudSection").classList.toggle("hidden", !isPlay);
+      document.getElementById("playMainView").classList.toggle("hidden", !isPlay);
+      document.getElementById("playKeyboardFooter").classList.toggle("hidden", !isPlay);
+      document.getElementById("gameControlsRow").classList.toggle("hidden", !isPlay);
+      document.getElementById("trainingConfigBar").classList.toggle("hidden", tab !== "training");
+      document.getElementById("matrixSection").classList.toggle("hidden", tab !== "matrix");
+      document.getElementById("statsSection").classList.toggle("hidden", tab !== "stats");
+
+      if (tab === "competition") {
+        sendAction({ action: "set_tab", tab: "competition" });
+      } else if (tab === "training") {
+        applyTrainingConfig();
+      } else if (tab === "matrix") {
+        loadMatrixLen(5);
+      } else if (tab === "stats") {
+        loadStatsView(myPlayerName || savedDeviceName || "Oyuncu_1");
+      }
+    }
+
+    function applyTrainingConfig() {
+      const len = parseInt(document.getElementById("trainLenSelect").value, 10);
+      const letter = document.getElementById("trainLetterSelect").value;
+      const timer = parseInt(document.getElementById("trainTimerSelect").value, 10);
+      sendAction({ action: "set_tab", tab: "training", len, letter, timer });
+    }
+
+    function canIType() {
+      if (!gameState || gameState.game_over || gameState.is_paused || gameState.is_stopped || gameState.final_await_7 || gameState.transition?.active) return false;
+      if (gameState.word_type === "puzzle") return gameState.puzzle_paused_by === myPlayerId;
+      const elim = gameState.eliminated_seats || [];
+      if (gameState.play_tab === "competition" && gameState.mode === "versus" && elim.includes(myPlayerId)) return false;
+      return gameState.active_turn === 0 || gameState.active_turn === myPlayerId;
+    }
+
+    function handleKey(key) {
+      if (!canIType()) return;
+      if (key === "SIL") {
+        currentInput = currentInput.length > 1 ? currentInput.slice(0, -1) : currentInput;
+        sendAction({ action: "input_change", input: currentInput });
+      } else if (key === "OK") {
+        if (currentInput.length > 0) {
+          sendAction({ action: "guess", word: currentInput });
+          currentInput = "";
+        }
+      } else {
+        if (currentInput.length < gameState.word_len) {
+          currentInput += key;
+          sendAction({ action: "input_change", input: currentInput });
+        }
+      }
+      renderBoard();
+    }
+
+    window.addEventListener("keydown", (e) => {
+      if (!gameState || !document.getElementById("loginModal").classList.contains("hidden")) return;
+      if (e.key === "Backspace") handleKey("SIL");
+      else if (e.key === "Enter") {
+        if (gameState.transition?.active) sendAction({ action: "skip_transition" });
+        else handleKey("OK");
+      } else if (e.key.length === 1) {
+        const trMap = { 'i': 'İ', 'ı': 'I', 'ğ': 'Ğ', 'ü': 'Ü', 'ş': 'Ş', 'ö': 'Ö', 'ç': 'Ç' };
+        const ch = trMap[e.key] || e.key.toUpperCase();
+        if ("ABCÇDEFGĞHIİJKLMNOÖPQRSŞTUÜVWXYZ".includes(ch)) handleKey(ch);
+      }
+    });
+
+    function renderGame() {
+      document.getElementById("stageBadge").textContent = gameState.stage_desc;
+      const isVersus = gameState.play_tab === "competition" && gameState.mode === "versus";
+      const isFinal = gameState.play_tab === "competition" && gameState.mode === "final";
+      if (isFinal) {
+        document.getElementById("bankLabel").textContent = "FİNAL KASASI (1/2, 1x, 2x)";
+        document.getElementById("bankDisplay").textContent = `${gameState.team_bank || 0} TL (Hedef: ${gameState.final_base_pot || 30000} TL)`;
+      } else {
+        document.getElementById("bankLabel").textContent = isVersus ? "LİDER KASA" : "MASA KASASI";
+        const displayBank = isVersus ? Math.max(gameState.player1_bank || 0, gameState.player2_bank || 0) : gameState.team_bank;
+        document.getElementById("bankDisplay").textContent = `${displayBank} TL`;
+      }
+      document.getElementById("statusBar").textContent = gameState.status_message;
+      document.getElementById("timerDisplay").textContent = gameState.mode === "final" ? `${gameState.final_time_left}s` : gameState.turn_time_left;
+      document.getElementById("pauseBtn").textContent = gameState.is_paused ? "▶️ Devam Et" : "⏸️ Duraklat";
+
+      // Stage 3 Duel HUD
+      const duelBox = document.getElementById("duelHudBox");
+      if (isVersus) {
+        duelBox.classList.remove("hidden");
+        const elim = gameState.eliminated_seats || [];
+        const p1Name = (gameState.players && gameState.players["1"]) || "1. Oyuncu";
+        const p2Name = (gameState.players && gameState.players["2"]) || "2. Oyuncu";
+        document.getElementById("p1NameLabel").textContent = `1. Koltuk: ${p1Name}`;
+        document.getElementById("p2NameLabel").textContent = `2. Koltuk: ${p2Name}`;
+        document.getElementById("p1BankValue").textContent = `${gameState.player1_bank || 0} TL`;
+        document.getElementById("p2BankValue").textContent = `${gameState.player2_bank || 0} TL`;
+
+        const p1Badge = document.getElementById("p1TurnBadge");
+        const p2Badge = document.getElementById("p2TurnBadge");
+        if (elim.includes(1)) {
+          p1Badge.classList.remove("hidden");
+          p1Badge.textContent = "HAKKI BİTTİ";
+          p1Badge.className = "px-1.5 py-0.5 rounded bg-red-500/30 text-red-200 font-extrabold text-[10px]";
+        } else if (gameState.active_turn === 1) {
+          p1Badge.classList.remove("hidden");
+          p1Badge.textContent = "SIRA ONDA";
+          p1Badge.className = "px-1.5 py-0.5 rounded bg-emerald-500 text-slate-950 font-extrabold text-[10px]";
+        } else {
+          p1Badge.classList.add("hidden");
+        }
+
+        if (elim.includes(2)) {
+          p2Badge.classList.remove("hidden");
+          p2Badge.textContent = "HAKKI BİTTİ";
+          p2Badge.className = "px-1.5 py-0.5 rounded bg-red-500/30 text-red-200 font-extrabold text-[10px]";
+        } else if (gameState.active_turn === 2) {
+          p2Badge.classList.remove("hidden");
+          p2Badge.textContent = "SIRA ONDA";
+          p2Badge.className = "px-1.5 py-0.5 rounded bg-indigo-400 text-slate-950 font-extrabold text-[10px]";
+        } else {
+          p2Badge.classList.add("hidden");
+        }
+
+        document.getElementById("p1BankCard").className = elim.includes(1)
+          ? "rounded-xl p-2.5 border bg-red-950/35 border-red-500/40 opacity-75"
+          : gameState.active_turn === 1
+          ? "rounded-xl p-2.5 border bg-emerald-950/60 border-emerald-400"
+          : "rounded-xl p-2.5 border bg-slate-900 border-slate-800 opacity-75";
+        document.getElementById("p2BankCard").className = elim.includes(2)
+          ? "rounded-xl p-2.5 border bg-red-950/35 border-red-500/40 opacity-75"
+          : gameState.active_turn === 2
+          ? "rounded-xl p-2.5 border bg-indigo-950/60 border-indigo-400"
+          : "rounded-xl p-2.5 border bg-slate-900 border-slate-800 opacity-75";
+
+        const myElim = elim.includes(myPlayerId);
+        const myTurn = gameState.active_turn === myPlayerId && !myElim;
+        const turnBanner = document.getElementById("duelTurnBanner");
+        const qNum = gameState.stage3_question_num || 1;
+        if (myTurn) {
+          turnBanner.className = "rounded-xl px-3 py-2 border bg-emerald-950/80 border-emerald-400 text-emerald-200 text-xs font-extrabold text-center";
+          turnBanner.textContent = `🟢 TAHMİN SIRASI SİZDE (${myPlayerId}. Koltuk - ${myPlayerName}) · Soru ${qNum}/8`;
+        } else if (myElim) {
+          const oppName = gameState.active_turn === 1 ? p1Name : p2Name;
+          turnBanner.className = "rounded-xl px-3 py-2 border bg-red-950/80 border-red-500 text-red-200 text-xs font-extrabold text-center";
+          turnBanner.textContent = `⛔ BU KELİME İÇİN TAHMİN HAKKINIZ BİTTİ — Sıra ${gameState.active_turn}. Koltuk (${oppName}) · Soru ${qNum}/8`;
+        } else {
+          const oppName = gameState.active_turn === 1 ? p1Name : p2Name;
+          turnBanner.className = "rounded-xl px-3 py-2 border bg-red-950/80 border-red-500 text-red-200 text-xs font-extrabold text-center";
+          turnBanner.textContent = `🔒 SIRA KARŞI YARIŞMACIDA (${gameState.active_turn}. Koltuk - ${oppName}) — Klavyeniz Kilitli · Soru ${qNum}/8`;
+        }
+      } else {
+        duelBox.classList.add("hidden");
+      }
+
+      document.getElementById("keyboard").style.opacity = canIType() ? "1" : "0.45";
+      document.getElementById("keyboard").style.pointerEvents = canIType() ? "auto" : "none";
+
+      // Canlı Masa Oyuncu Listesi
+      const connList = gameState.connected_players || [];
+      if (connList.length > 0) {
+        document.getElementById("liveTablePlayers").textContent = connList.map(p => `${p.name} (${p.seat}. Koltuk)`).join(" • ") + (gameState.typing_player && currentInput.length > 1 ? ` — ✍️ ${gameState.typing_player} yazıyor...` : "");
+      } else {
+        document.getElementById("liveTablePlayers").textContent = `${myPlayerName} (${myPlayerId}. Koltuk)`;
+      }
+
+      // 3-Second Transition Banner
+      const tb = document.getElementById("transitionBanner");
+      if (gameState.transition && gameState.transition.active) {
+        tb.classList.remove("hidden");
+        const out = gameState.transition.outcome;
+        tb.className = `rounded-2xl border p-4 shadow-xl animate-banner ${
+          out === "solved" ? "bg-emerald-950/95 border-emerald-500 text-emerald-50" :
+          out === "invalid_red" ? "bg-red-950/95 border-red-500 text-red-50" :
+          "bg-amber-950/95 border-amber-500 text-amber-50"
+        }`;
+        document.getElementById("transTitle").textContent = gameState.transition.title;
+        document.getElementById("transSub").textContent = gameState.transition.subtitle;
+        document.getElementById("transSecret").textContent = gameState.transition.secret_word;
+        document.getElementById("transCountdown").textContent = gameState.transition.countdown;
+      } else {
+        tb.classList.add("hidden");
+      }
+
+      const pBtn = document.getElementById("puzzleStopBtn");
+      if (gameState.word_type === "puzzle" && gameState.puzzle_paused_by === null && !gameState.transition?.active) pBtn.classList.remove("hidden");
+      else pBtn.classList.add("hidden");
+
+      const passBtn = document.getElementById("passBtn");
+      if (gameState.mode === "final" && !gameState.final_await_7 && !gameState.final_7_active && !gameState.transition?.active) {
+        passBtn.classList.remove("hidden");
+        const canPass = (gameState.guesses || []).length >= 1 && !gameState.is_paused;
+        passBtn.disabled = !canPass;
+        passBtn.textContent = canPass ? "⏭️ KELİMEYİ PAS GEÇ (Sınırsız Pas)" : "⏭️ PAS GEÇ (Önce En Az 1 Tahmin Yapın)";
+        passBtn.className = canPass
+          ? "mt-2 w-full bg-orange-600 hover:bg-orange-500 text-white font-bold py-2 rounded-xl text-sm cursor-pointer"
+          : "mt-2 w-full bg-slate-800 border border-slate-700 text-slate-500 font-bold py-2 rounded-xl text-sm cursor-not-allowed opacity-70";
+      } else {
+        passBtn.classList.add("hidden");
+      }
+
+      const decBox = document.getElementById("finalDecisionBox");
+      if (gameState.final_await_7) decBox.classList.remove("hidden");
+      else decBox.classList.add("hidden");
+
+      renderBoard();
+    }
+
+    function renderBoard() {
+      const board = document.getElementById("board"); board.innerHTML = "";
+      const len = gameState.word_len;
+      if (gameState.word_type === "puzzle") {
+        const lastG = gameState.guesses[gameState.guesses.length - 1];
+        const isRed = lastG && lastG.colors[0] === "red";
+        const row = document.createElement("div");
+        row.className = `flex gap-1 justify-center w-full ${isRed ? "animate-shake" : ""}`;
+        for (let i = 0; i < len; i++) {
+          const cell = document.createElement("div");
+          cell.className = `w-9 h-11 rounded border-2 flex items-center justify-center font-black text-base ${isRed ? "tile-red" : "tile-green"}`;
+          cell.textContent = isRed ? (lastG.word[i] || "!") : ((gameState.puzzle_paused_by === myPlayerId && currentInput[i]) ? currentInput[i] : (gameState.puzzle_display[i] || "_"));
+          row.appendChild(cell);
+        }
+        board.appendChild(row);
+        return;
+      }
+      for (let r = 0; r < gameState.max_attempts; r++) {
+        const pastGuess = gameState.guesses[r];
+        const isRedRow = pastGuess && pastGuess.colors.includes("red");
+        const row = document.createElement("div");
+        row.className = `flex gap-1.5 justify-center items-center ${isRedRow ? "animate-shake" : ""}`;
+        const isCurrentRow = (r === gameState.guesses.length) && !gameState.is_paused;
+        for (let c = 0; c < len; c++) {
+          const cell = document.createElement("div");
+          let cls = "tile-empty", ch = "";
+          if (pastGuess) {
+            ch = pastGuess.word[c] || "";
+            const col = pastGuess.colors[c];
+            cls = col === "green" ? "tile-green" : col === "yellow" ? "tile-yellow" : col === "red" ? "tile-red" : "tile-gray";
+          } else if (isCurrentRow) {
+            ch = currentInput[c] || (c === 0 ? gameState.first_letter : "");
+          } else if (r === gameState.guesses.length && c === 0) {
+            ch = gameState.first_letter;
+          }
+          cell.className = `w-11 h-12 rounded-lg border-2 flex items-center justify-center font-black text-lg ${cls}`;
+          cell.textContent = ch;
+          row.appendChild(cell);
+        }
+        board.appendChild(row);
+      }
+    }
+
+    async function askCoach() {
+      const res = await fetch("/api/coach"); const data = await res.json();
+      document.getElementById("coachBox").classList.remove("hidden");
+      const det = data.opener_details || {};
+      document.getElementById("coachContent").innerHTML = `
+        <div>📌 Örtüşmeyen 3'lü Açılış (${det.unique_letters || 0}/${det.max_possible || 0} Harf): <span class="text-amber-300 font-bold">${(data.top_3_openers_for_combo || []).join(" • ")}</span></div>
+        <div>🔤 Bol Sesli Kelimeler: <span class="text-sky-300 font-bold">${(data.vowel_openers || []).join(" • ")}</span></div>
+        <div>🔍 Kalan Olası Kelime: <span class="text-emerald-300 font-bold">${data.remaining_possibilities}</span></div>
+        <div>🎯 Önerilen Hamleler: <span class="text-green-400 font-bold">${(data.best_3_next_moves || []).join(" , ")}</span></div>
+      `;
+    }
+
+    async function loadMatrixLen(len) {
+      const res = await fetch(`/api/openers/${len}`); const data = await res.json();
+      const container = document.getElementById("matrixContent"); container.innerHTML = "";
+      Object.entries(data.matrix).forEach(([letter, det]) => {
+        const div = document.createElement("div");
+        div.className = "bg-slate-950 p-3 rounded-xl flex justify-between items-center border border-slate-800";
+        div.innerHTML = `
+          <div class="flex items-center gap-3">
+            <span class="font-black text-amber-400 text-lg w-7">${letter}</span>
+            <div>
+              <div class="font-bold text-white text-sm tracking-wider">${(det.words || []).join(" • ")}</div>
+              <div class="text-[11px] text-slate-400">Taranan Harfler: ${(det.letters_covered || []).join(", ")}</div>
+            </div>
+          </div>
+          <div class="text-right">
+            <span class="text-xs font-bold text-emerald-400">${det.unique_letters}/${det.max_possible} Ayrık Harf</span>
+          </div>
+        `;
+        container.appendChild(div);
+      });
+    }
+
+    async function loadStatsView(targetName) {
+      const pName = targetName || myPlayerName || savedDeviceName || "Oyuncu_1";
+      const res = await fetch(`/api/stats/${encodeURIComponent(pName)}`); const data = await res.json();
+      const s = data.summary || {};
+      const allPlayers = data.all_players || [pName];
+      const btnBar = document.getElementById("statsPlayerButtons");
+      btnBar.innerHTML = "";
+      allPlayers.forEach(u => {
+        const b = document.createElement("button");
+        b.className = u === pName
+          ? "px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-bold"
+          : "px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 font-semibold";
+        b.textContent = `👤 ${u}`;
+        b.onclick = () => loadStatsView(u);
+        btnBar.appendChild(b);
+      });
+
+      document.getElementById("statsContent").innerHTML = `
+        <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 grid grid-cols-2 gap-3">
+          <div class="col-span-2 text-amber-300 font-bold text-sm">${pName} İstatistikleri</div>
+          <div>Toplam Kelime: <b class="text-white">${s.total_words || 0}</b></div>
+          <div>Doğru Bilinen: <b class="text-emerald-400">${s.total_solved || 0}</b></div>
+          <div>Ortalama Süre: <b class="text-white">${s.avg_time || 0} sn</b></div>
+          <div>Kırmızı Ceza: <b class="text-red-400">${s.invalid_penalties || 0}</b></div>
+          <div class="col-span-2">Toplam Kazanç: <b class="text-amber-400 text-base">${s.total_money || 0} TL</b></div>
+        </div>
+      `;
+    }
+
+    buildKeyboard();
+  </script>
+</body>
+</html>
